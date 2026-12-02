@@ -2,6 +2,8 @@
 
 ## Next
 
+## 0.3.0 - 20261202
+
 - Breaking change:
   - build!: require Python >=3.12 and Django >=5.2 (older lines are EOL)
   - feat!: LoginView is now an async view, no longer a FormView subclass
