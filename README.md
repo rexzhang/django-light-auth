@@ -91,13 +91,3 @@ from django_light_auth import LoginView as LoginViewAbs
 class LoginView(LoginViewAbs):
     template_name = 'your_app/login.html'
 ```
-
-## History
-
-### 0.2.3 - 20251112
-
-- Maintenance release
-
-### v0.2.2 - 20220809
-
-- Compatible Django 4.1+

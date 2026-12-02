@@ -15,13 +15,13 @@ class DjangoLightAuthConfig(AppConfig):
 
     validate_func = "django_light_auth.light_auth_validate_func"
 
-    allow_paths = set()
+    allow_paths: set[str] = set()
 
     token = uuid4().hex
-    # https://docs.djangoproject.com/en/3.1/topics/http/sessions/
+    # https://docs.djangoproject.com/en/stable/topics/http/sessions/
     expiry: None | int | datetime | timedelta = 3600  # 1 hour
 
-    def ready(self):
+    def ready(self) -> None:
         # func
         value = getattr(settings, "LIGHT_AUTH_VALIDATE_FUNC", "")
         if value:
@@ -41,7 +41,7 @@ class DjangoLightAuthConfig(AppConfig):
         # expiry
         value = getattr(settings, "LIGHT_AUTH_EXPIRY", None)
         if value is None:
-            # https://docs.djangoproject.com/en/3.1/topics/http/sessions/
+            # https://docs.djangoproject.com/en/stable/topics/http/sessions/
             # "If value is None,
             # the session reverts to using the global session expiry policy."
             self.expiry = None

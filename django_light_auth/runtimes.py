@@ -1,51 +1,58 @@
 import logging
 from collections.abc import Callable
-from typing import Any
+from typing import Any, cast
 
 from django.apps import apps
-from django.http import HttpRequest, HttpResponseRedirect
+from django.contrib.sessions.backends.base import SessionBase
+from django.core.exceptions import ImproperlyConfigured
+from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
+
+from django_light_auth.apps import DjangoLightAuthConfig
 
 logger = logging.getLogger(__file__)
 
 TOKEN_KEY = "light_auth_token"
 
 
-def _get_session_from_request(request: HttpRequest):
-    try:
-        session = request.__getattribute__("session")
-    except AttributeError:
-        raise Exception(
+def _app_config() -> DjangoLightAuthConfig:
+    return cast(DjangoLightAuthConfig, apps.get_app_config("django_light_auth"))
+
+
+def _get_session_from_request(request: HttpRequest) -> SessionBase:
+    session = getattr(request, "session", None)
+    if session is None:
+        raise ImproperlyConfigured(
             "Missed django.contrib.sessions.middleware.SessionMiddleware, "
-            "django-light-auth depend it."
+            "django-light-auth depends on it."
         )
-    return session
+    return cast(SessionBase, session)
 
 
 def do_login(request: HttpRequest) -> str:
     session = _get_session_from_request(request)
-    session[TOKEN_KEY] = apps.get_app_config("django_light_auth").token
-    expiry = apps.get_app_config("django_light_auth").expiry
+    session[TOKEN_KEY] = _app_config().token
+    expiry = _app_config().expiry
     if expiry is not None:
-        # https://docs.djangoproject.com/en/3.1/topics/http/sessions/
+        # https://docs.djangoproject.com/en/stable/topics/http/sessions/
         # "If value is None,
         # the session reverts to using the global session expiry policy."
-        session.set_expiry(apps.get_app_config("django_light_auth").expiry)
+        session.set_expiry(_app_config().expiry)
 
-    return apps.get_app_config("django_light_auth").success_path
+    return _app_config().success_path
 
 
 def do_logout(request: HttpRequest) -> str:
     session = _get_session_from_request(request)
     session[TOKEN_KEY] = False
 
-    return apps.get_app_config("django_light_auth").login_path
+    return _app_config().login_path
 
 
-def _import_func(func_name: str, father_model=None) -> Callable | None:
+def _import_func(func_name: str, father_model: Any = None) -> Callable[..., Any] | None:
     try:
         index = func_name.find(".")
         if index == -1:
-            func = getattr(father_model, func_name[index + 1 :])
+            func: Callable[..., Any] = getattr(father_model, func_name[index + 1 :])
             return func
 
         else:
@@ -64,11 +71,11 @@ def _import_func(func_name: str, father_model=None) -> Callable | None:
 
 
 def do_validate(data: dict[str, Any]) -> bool:
-    func_name = apps.get_app_config("django_light_auth").validate_func
+    func_name = _app_config().validate_func
 
     func = _import_func(func_name)
     if func is None:
-        raise ImportError(f"Can import: {func_name}")
+        raise ImportError(f"Cannot import: {func_name}")
 
     if func(data):
         return True
@@ -86,34 +93,23 @@ def light_auth_validate_func(data: dict[str, Any]) -> bool:
 
 def validate_request(request: HttpRequest) -> bool:
     path = request.path.rstrip("/")
-    if path in apps.get_app_config("django_light_auth").allow_paths:
+    if path in _app_config().allow_paths:
         return True
 
     session = _get_session_from_request(request)
     token = session.get(TOKEN_KEY, "")
-    if token == apps.get_app_config("django_light_auth").token:
+    if token == _app_config().token:
         return True
 
     return False
 
 
 class LightAuthMiddleware:
-    def __init__(self, get_response):
+    def __init__(self, get_response: Callable[[HttpRequest], HttpResponse]) -> None:
         self.get_response = get_response
-        # One-time configuration and initialization.
 
-    def __call__(self, request: HttpRequest):
-        # Code to be executed for each request before
-        # the view (and later middleware) are called.
-
-        response = self.get_response(request)
-
-        # Code to be executed for each request/response after
-        # the view is called.
-
+    def __call__(self, request: HttpRequest) -> HttpResponse:
         if not validate_request(request):
-            return HttpResponseRedirect(
-                apps.get_app_config("django_light_auth").login_path
-            )
+            return HttpResponseRedirect(_app_config().login_path)
 
-        return response
+        return self.get_response(request)

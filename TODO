@@ -1,0 +1,3 @@
+☐ ?next= 回跳
+☐ async 支持
+☐ set_expiry 在现代 Django 是把 _session_expiry 写进 session 数据 dict（base.py:380），但 signed_cookies 的 load() 只校验签名时间戳（14 天窗口），不校验自定义过期——注释里明确写着 "This doesn't handle non-default expiry dates, see #19201"（signed_cookies.py:16）。也就是说 signed_cookies 的「过期」本质是浏览器丢弃 cookie 后请求不带 cookie，与匿名等价；而客户端回放旧 cookie 在签名窗口内服务端不拦（这是 Django cookie session 的固有属性，不属于本次中间件顺序修复的范畴）。

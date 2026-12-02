@@ -1,6 +1,8 @@
+from typing import Any
+
 from django import forms
 from django.contrib import messages
-from django.http import HttpResponseRedirect
+from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
 from django.views.generic import FormView, View
 
 from django_light_auth.runtimes import do_login, do_logout, do_validate
@@ -13,17 +15,13 @@ class LoginForm(forms.Form):
 
 
 class LoginView(FormView):
-    template_name = "django_light_auth/login.html"
-    form_class = LoginForm
-    initial = dict()
+    template_name = "django_light_auth/login.html"  # type: ignore[assignment]
+    form_class = LoginForm  # type: ignore[assignment]
+    initial: dict[str, Any] = {}
 
-    def get(self, request, *args, **kwargs):
-        # next
-        return super().get(request, *args, **kwargs)
-
-    def form_valid(self, form):
+    def form_valid(self, form: LoginForm) -> HttpResponse:
         if do_validate(form.cleaned_data):
-            self.success_url = do_login(self.request)
+            self.success_url = do_login(self.request)  # type: ignore[assignment]
             return HttpResponseRedirect(self.success_url)
 
         messages.add_message(
@@ -36,5 +34,5 @@ class LoginView(FormView):
 
 
 class LogoutView(View):
-    def get(self, request, *args, **kwargs):
+    def get(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse:
         return HttpResponseRedirect(do_logout(request))

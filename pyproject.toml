@@ -16,7 +16,7 @@ authors = [{ name = "Rex Zhang" }, { email = "rex.zhang@gmail.com" }]
 keywords = ["django", "auth"]
 classifiers = [
     "Development Status :: 4 - Beta",
-    'Framework :: Django :: 5.0',
+    'Framework :: Django :: 5.2',
 ]
 
 [project.urls]
@@ -31,3 +31,10 @@ dependencies = { file = "requirements.d/base.txt" }
 
 [tool.isort]
 profile = "black"
+
+[tool.mypy]
+python_version = "3.10"
+strict = true
+files = ["django_light_auth"]
+follow_untyped_imports = true
+disable_error_code = ["no-untyped-call"]  # django upstream functions are unannotated (no py.typed)
