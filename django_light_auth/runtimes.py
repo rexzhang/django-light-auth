@@ -1,5 +1,7 @@
+import hmac
 import logging
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
+from importlib import import_module
 from typing import Any, cast
 
 from django.apps import apps
@@ -9,7 +11,7 @@ from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
 
 from django_light_auth.apps import DjangoLightAuthConfig
 
-logger = logging.getLogger(__file__)
+logger = logging.getLogger(__name__)
 
 TOKEN_KEY = "light_auth_token"
 
@@ -28,6 +30,13 @@ def _get_session_from_request(request: HttpRequest) -> SessionBase:
     return cast(SessionBase, session)
 
 
+def _token_ok(token: Any) -> bool:
+    if not isinstance(token, str):
+        return False
+
+    return hmac.compare_digest(token, _app_config().token)
+
+
 def do_login(request: HttpRequest) -> str:
     session = _get_session_from_request(request)
     session[TOKEN_KEY] = _app_config().token
@@ -43,30 +52,22 @@ def do_login(request: HttpRequest) -> str:
 
 def do_logout(request: HttpRequest) -> str:
     session = _get_session_from_request(request)
-    session[TOKEN_KEY] = False
+    session.flush()
 
     return _app_config().login_path
 
 
-def _import_func(func_name: str, father_model: Any = None) -> Callable[..., Any] | None:
+def _import_func(func_name: str) -> Callable[..., Any] | None:
+    module_path, _, attr = func_name.rpartition(".")
+    if not module_path:
+        logger.error(f"func_name: {func_name}")
+        return None
+
     try:
-        index = func_name.find(".")
-        if index == -1:
-            func: Callable[..., Any] = getattr(father_model, func_name[index + 1 :])
-            return func
-
-        else:
-            if father_model is None:
-                module = __import__(func_name[:index])
-
-            else:
-                module = getattr(father_model, func_name[:index])
-
-            return _import_func(func_name[index + 1 :], module)
-
-    except (ImportError, AttributeError, ValueError) as e:
+        return cast("Callable[..., Any]", getattr(import_module(module_path), attr))
+    except (ImportError, AttributeError) as e:
         logger.error(e)
-        logger.error(f"func_name: {func_name}, father_model:{father_model}")
+        logger.error(f"func_name: {func_name}")
         return None
 
 
@@ -98,10 +99,40 @@ def validate_request(request: HttpRequest) -> bool:
 
     session = _get_session_from_request(request)
     token = session.get(TOKEN_KEY, "")
-    if token == _app_config().token:
+    if _token_ok(token):
         return True
 
     return False
+
+
+async def avalidate_request(request: HttpRequest) -> bool:
+    path = request.path.rstrip("/")
+    if path in _app_config().allow_paths:
+        return True
+
+    session = _get_session_from_request(request)
+    data = await session.aload()
+    if _token_ok(data.get(TOKEN_KEY, "") if isinstance(data, dict) else ""):
+        return True
+
+    return False
+
+
+async def ado_login(request: HttpRequest) -> str:
+    session = _get_session_from_request(request)
+    await session.aset(TOKEN_KEY, _app_config().token)
+    expiry = _app_config().expiry
+    if expiry is not None:
+        await session.aset_expiry(expiry)
+
+    return _app_config().success_path
+
+
+async def ado_logout(request: HttpRequest) -> str:
+    session = _get_session_from_request(request)
+    await session.aflush()
+
+    return _app_config().login_path
 
 
 class LightAuthMiddleware:
@@ -113,3 +144,12 @@ class LightAuthMiddleware:
             return HttpResponseRedirect(_app_config().login_path)
 
         return self.get_response(request)
+
+    async def __acall__(self, request: HttpRequest) -> HttpResponse:
+        if not await avalidate_request(request):
+            return HttpResponseRedirect(_app_config().login_path)
+
+        get_response = cast(
+            "Callable[[HttpRequest], Awaitable[HttpResponse]]", self.get_response
+        )
+        return await get_response(request)

@@ -91,3 +91,44 @@ from django_light_auth import LoginView as LoginViewAbs
 class LoginView(LoginViewAbs):
     template_name = 'your_app/login.html'
 ```
+
+## Settings
+
+| name | default | description |
+| --- | --- | --- |
+| `LIGHT_AUTH_VALIDATE_FUNC` | `django_light_auth.light_auth_validate_func` | dotted path to the credential validation function, called with `{"username": ..., "password": ...}` |
+| `LIGHT_AUTH_LOGIN_PATH` | `/login` | login page path, always accessible anonymously |
+| `LIGHT_AUTH_LOGOUT_PATH` | `/logout` | logout path, always accessible anonymously |
+| `LIGHT_AUTH_EXPIRY` | `3600` | session expiry in seconds; `None` reverts to the global session policy |
+
+## Login redirect
+
+The login form carries a hidden `next` field. After a successful login the
+view redirects to `next` when it passes
+`django.utils.http.url_has_allowed_host_and_scheme`, otherwise to `/`
+(`success_path`). Failed logins redirect back to the login page and keep
+`next` in the query string.
+
+## Async
+
+The middleware implements both `__call__` and `__acall__`, so it works in
+WSGI and ASGI deployments without adaptation. `LoginView` and `LogoutView`
+are async views and work under both protocols. Async session helpers are
+available as `ado_login` / `ado_logout` (mirroring `do_login` / `do_logout`).
+
+## Security notes
+
+- The auth token is generated per process (`uuid4().hex`); restarting the
+  process signs everybody out by design.
+- With the `signed_cookies` session backend there is no server-side
+  enforcement of session expiry: an expired cookie is simply not sent by
+  the browser, while a replayed cookie payload stays valid within its
+  signing window. Avoid the cookie backend if this matters to you.
+- Logout flushes the whole session (`session.flush()`); any other data
+  stored in the session is discarded along with it.
+- The session token is compared with `hmac.compare_digest`.
+
+## Changelog
+
+See [CHANGELOG.md](CHANGELOG.md).
+
